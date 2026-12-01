@@ -554,3 +554,292 @@ export const printHtmlDocument = (htmlContent, docTitle = 'تقرير النشا
         }, 700);
     });
 };
+
+const sanitizePdfFilename = (docTitle = 'تقرير_النشاط_المدرسي') => {
+    const cleaned = String(docTitle || 'تقرير_النشاط_المدرسي')
+        .replace(/[\\/:*?"<>|]+/g, ' ')
+        .replace(/\s+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 120);
+    return `${cleaned || 'report'}.pdf`;
+};
+
+const parseCssColorToRgb = (cssColor) => {
+    if (!cssColor || cssColor === 'transparent' || cssColor === 'rgba(0, 0, 0, 0)') {
+        return [255, 255, 255];
+    }
+    const rgbMatch = cssColor.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (rgbMatch) {
+        return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+    }
+    const hexMatch = cssColor.match(/^#([0-9a-f]{6})$/i);
+    if (hexMatch) {
+        const num = parseInt(hexMatch[1], 16);
+        return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+    }
+    return [255, 255, 255];
+};
+
+const rgbToHex = ([r, g, b]) =>
+    '#' + [r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+
+/**
+ * Directly convert any HTML report document into a crisp, properly paginated PDF file
+ * and download it immediately on the user's device without opening the browser print dialog.
+ *
+ * Supports:
+ * - Portrait & Landscape A4 auto-detection (from options or @page CSS)
+ * - Dark, Classic, and Monochrome page backgrounds
+ * - Explicit page containers (.cert-page, .student-page) with clean page breaks
+ * - Smart row-aware pagination so table rows & headers are never cut in half across pages
+ * - Full Arabic font & image readiness wait
+ */
+export const downloadHtmlAsPdf = async (htmlContent, docTitle = 'تقرير النشاط المدرسي', options = {}) => {
+    const detectedLandscape = options.orientation
+        ? options.orientation === 'landscape'
+        : /@page[\s\S]*?landscape/i.test(htmlContent);
+
+    const orientation = detectedLandscape ? 'landscape' : 'portrait';
+    const isFullBleed = Boolean(options.fullBleed);
+    const marginPt = isFullBleed ? 0 : (options.marginPt ?? 16);
+    const targetWidthPx = options.viewportWidth || (orientation === 'landscape' ? 1123 : 794);
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.left = '-10000px';
+    iframe.style.top = '0';
+    iframe.style.width = `${targetWidthPx}px`;
+    iframe.style.height = orientation === 'landscape' ? '794px' : '1123px';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+    document.body.appendChild(iframe);
+
+    try {
+        const doc = iframe.contentWindow.document;
+        doc.open();
+        doc.write(htmlContent);
+        doc.close();
+
+        // Wait for external Google Fonts (Cairo / Tajawal / Amiri) and images
+        await Promise.race([
+            (doc.fonts && doc.fonts.ready) ? doc.fonts.ready : Promise.resolve(),
+            new Promise(r => setTimeout(r, 2500))
+        ]);
+
+        const imgs = Array.from(doc.images || []);
+        if (imgs.length > 0) {
+            await Promise.race([
+                Promise.all(imgs.map(img => (
+                    img.complete
+                        ? Promise.resolve()
+                        : new Promise(res => {
+                            img.onload = res;
+                            img.onerror = res;
+                        })
+                ))),
+                new Promise(r => setTimeout(r, 2000))
+            ]);
+        }
+
+        // Brief settle tick for layout reflow after fonts load
+        await new Promise(r => setTimeout(r, 200));
+
+        const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+            import('html2canvas'),
+            import('jspdf')
+        ]);
+
+        const computedBodyBg = iframe.contentWindow.getComputedStyle(doc.body).backgroundColor;
+        const bgRgb = options.backgroundColor
+            ? parseCssColorToRgb(options.backgroundColor)
+            : parseCssColorToRgb(computedBodyBg);
+        const bgHex = rgbToHex(bgRgb);
+
+        const pdf = new jsPDF({
+            orientation: orientation === 'landscape' ? 'l' : 'p',
+            unit: 'pt',
+            format: 'a4',
+            compress: true
+        });
+
+        const pageWidthPt = pdf.internal.pageSize.getWidth();
+        const pageHeightPt = pdf.internal.pageSize.getHeight();
+        const contentWidthPt = pageWidthPt - (marginPt * 2);
+        const contentHeightPt = pageHeightPt - (marginPt * 2);
+
+        const fillPageBackground = () => {
+            pdf.setFillColor(bgRgb[0], bgRgb[1], bgRgb[2]);
+            pdf.rect(0, 0, pageWidthPt, pageHeightPt, 'F');
+        };
+
+        // Helper to render any DOM container into 1 or more PDF pages with smart row-aware breaks
+        const renderElementToPdfPages = async (element, isFirstGlobalPage, elemOptions = {}) => {
+            const elemMarginPt = elemOptions.fullBleed ? 0 : marginPt;
+            const elemContentW = pageWidthPt - (elemMarginPt * 2);
+            const elemContentH = pageHeightPt - (elemMarginPt * 2);
+
+            const elemRect = element.getBoundingClientRect();
+            const elemScrollHeight = Math.max(element.scrollHeight || 0, Math.ceil(elemRect.height) || 1);
+
+            // Prevent exceeding browser canvas maximum pixel height (~32,767px)
+            let renderScale = 2;
+            if (elemScrollHeight * renderScale > 26000) {
+                renderScale = Math.max(1, Math.floor((26000 / elemScrollHeight) * 10) / 10);
+            }
+
+            // Collect safe horizontal break points (bottom edges of rows and major blocks)
+            const breakPointsCss = new Set();
+            const breakSelectors = 'tr, .kpi-grid, .official-header, .signatures-section, .footer-signatures, .section-container, .student-banner, .specs-section, .day-group, .event-row, .notes-box, .event-assets-box, .card, h2, h3';
+            element.querySelectorAll(breakSelectors).forEach(node => {
+                const r = node.getBoundingClientRect();
+                const bottomRel = r.bottom - elemRect.top;
+                if (bottomRel > 20 && bottomRel < elemScrollHeight - 5) {
+                    breakPointsCss.add(Math.round(bottomRel));
+                }
+            });
+
+            const canvas = await html2canvas(element, {
+                scale: renderScale,
+                useCORS: true,
+                allowTaint: true,
+                logging: false,
+                backgroundColor: bgHex,
+                windowWidth: targetWidthPx
+            });
+
+            if (elemOptions.fitSinglePage) {
+                if (!isFirstGlobalPage) pdf.addPage();
+                fillPageBackground();
+                const fitRatio = Math.min(elemContentW / canvas.width, elemContentH / canvas.height);
+                const finalW = canvas.width * fitRatio;
+                const finalH = canvas.height * fitRatio;
+                const posX = (pageWidthPt - finalW) / 2;
+                const posY = (pageHeightPt - finalH) / 2;
+                pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', posX, posY, finalW, finalH);
+                return 1;
+            }
+
+            const pxToPt = elemContentW / canvas.width;
+            const maxSliceCanvasPx = Math.max(100, Math.floor(elemContentH / pxToPt));
+            const sortedBreaksCanvasPx = Array.from(breakPointsCss)
+                .map(yCss => Math.round(yCss * renderScale))
+                .sort((a, b) => a - b);
+
+            let currentY = 0;
+            let pagesAdded = 0;
+
+            while (currentY < canvas.height - 2) {
+                const idealEnd = currentY + maxSliceCanvasPx;
+                let sliceEnd = Math.min(canvas.height, idealEnd);
+
+                if (idealEnd < canvas.height) {
+                    // Find the lowest safe break point in the bottom 35% of the page
+                    const minAcceptableEnd = currentY + Math.floor(maxSliceCanvasPx * 0.65);
+                    let bestBreak = null;
+                    for (let i = sortedBreaksCanvasPx.length - 1; i >= 0; i--) {
+                        const bp = sortedBreaksCanvasPx[i];
+                        if (bp <= idealEnd && bp >= minAcceptableEnd) {
+                            bestBreak = bp;
+                            break;
+                        }
+                    }
+                    if (bestBreak !== null && bestBreak > currentY + 40) {
+                        sliceEnd = bestBreak;
+                    }
+                }
+
+                const sliceH = Math.max(1, sliceEnd - currentY);
+                const sliceCanvas = document.createElement('canvas');
+                sliceCanvas.width = canvas.width;
+                sliceCanvas.height = sliceH;
+                const ctx = sliceCanvas.getContext('2d');
+                ctx.fillStyle = bgHex;
+                ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+                ctx.drawImage(canvas, 0, currentY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+
+                if (!isFirstGlobalPage || pagesAdded > 0) {
+                    pdf.addPage();
+                }
+                fillPageBackground();
+                pdf.addImage(
+                    sliceCanvas.toDataURL('image/jpeg', 0.94),
+                    'JPEG',
+                    elemMarginPt,
+                    elemMarginPt,
+                    elemContentW,
+                    sliceH * pxToPt
+                );
+
+                pagesAdded++;
+                currentY = sliceEnd;
+            }
+
+            return pagesAdded;
+        };
+
+        // Check for explicit multi-page containers (.cert-page, .student-page, or custom pageSelector)
+        const explicitSelector = options.pageSelector || null;
+        const certPages = doc.querySelectorAll('.cert-page');
+        const studentPages = doc.querySelectorAll('.student-page');
+        const customPages = explicitSelector ? doc.querySelectorAll(explicitSelector) : [];
+
+        if (customPages.length > 0) {
+            let isFirst = true;
+            for (const pageEl of customPages) {
+                await renderElementToPdfPages(pageEl, isFirst, {
+                    fullBleed: isFullBleed,
+                    fitSinglePage: Boolean(options.fitSinglePage)
+                });
+                isFirst = false;
+            }
+        } else if (certPages.length > 0) {
+            let isFirst = true;
+            for (const certEl of certPages) {
+                await renderElementToPdfPages(certEl, isFirst, {
+                    fullBleed: true,
+                    fitSinglePage: true
+                });
+                isFirst = false;
+            }
+        } else if (studentPages.length > 0) {
+            let isFirst = true;
+            for (const stEl of studentPages) {
+                // Remove forced min-height: 250mm for PDF slicing so empty bottom space doesn't create blank extra pages
+                stEl.style.minHeight = 'auto';
+                stEl.style.paddingBottom = '12px';
+                await renderElementToPdfPages(stEl, isFirst, {
+                    fullBleed: false,
+                    fitSinglePage: false
+                });
+                isFirst = false;
+            }
+        } else {
+            // Adjust iframe height to match full body height before capturing
+            const fullH = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
+            iframe.style.height = `${fullH + 40}px`;
+            await renderElementToPdfPages(doc.body, true, {
+                fullBleed: isFullBleed,
+                fitSinglePage: Boolean(options.fitSinglePage)
+            });
+        }
+
+        pdf.save(sanitizePdfFilename(docTitle));
+    } finally {
+        if (document.body.contains(iframe)) {
+            document.body.removeChild(iframe);
+        }
+    }
+};
+
+/**
+ * Unified output dispatcher: prints via native vector iframe OR downloads directly as PDF.
+ */
+export const outputHtmlDocument = async (htmlContent, docTitle = 'تقرير النشاط المدرسي', options = {}) => {
+    if (options.mode === 'pdf') {
+        await downloadHtmlAsPdf(htmlContent, docTitle, options);
+        return 'pdf';
+    }
+    await printHtmlDocument(htmlContent, docTitle);
+    return 'print';
+};

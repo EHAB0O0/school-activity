@@ -1,49 +1,86 @@
-import { Printer, List, Layout } from 'lucide-react';
+import { Printer, Download, List, Layout } from 'lucide-react';
 
 export default function PrintOptionsModal({ isOpen, onClose, onSelect }) {
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in" dir="rtl">
             <div className="bg-[#1e1e24] border border-white/10 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden transform transition-all scale-100">
                 <div className="bg-[#2a2a35] p-6 text-center border-b border-white/5">
                     <div className="w-16 h-16 bg-indigo-600/20 rounded-full flex items-center justify-center mx-auto mb-4">
                         <Printer size={32} className="text-indigo-400" />
                     </div>
-                    <h3 className="text-xl font-bold text-white mb-1">طباعة الجدول</h3>
-                    <p className="text-gray-400 text-sm">اختر تنسيق الطباعة المناسب لك</p>
+                    <h3 className="text-xl font-bold text-white mb-1">طباعة وحفظ الجدول</h3>
+                    <p className="text-gray-400 text-sm">اختر تنسيق الجدول وطريقة التصدير المناسبة لك</p>
                 </div>
 
-                <div className="p-6 space-y-3">
-                    <button
-                        onClick={() => onSelect('visual')}
-                        className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/5 hover:border-indigo-500/50 rounded-xl transition-all group"
-                    >
-                        <div className="bg-indigo-600/20 p-3 rounded-lg text-indigo-400 group-hover:text-indigo-300 transition-colors">
-                            <Layout size={24} />
+                <div className="p-5 space-y-4">
+                    {/* Option 1: Visual Grid */}
+                    <div className="p-4 bg-white/5 border border-white/10 rounded-xl space-y-3">
+                        <div className="flex items-center gap-3">
+                            <div className="bg-indigo-600/20 p-2.5 rounded-lg text-indigo-400 shrink-0">
+                                <Layout size={22} />
+                            </div>
+                            <div className="text-right flex-1">
+                                <span className="block font-bold text-white text-sm">صورة الجدول (Visual Grid)</span>
+                                <span className="text-xs text-gray-400">عرض الشبكة الأسبوعية الكاملة بشكل أفقي (Landscape).</span>
+                            </div>
                         </div>
-                        <div className="mr-4 text-right flex-1">
-                            <span className="block font-bold text-white group-hover:text-indigo-300 transition-colors">صورة الجدول (Visual Grid)</span>
-                            <span className="text-xs text-gray-400">طباعة العرض الحالي كما هو ظاهر في الشاشة (Landscape).</span>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                onClick={() => onSelect('visual', 'print')}
+                                className="py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                                <Printer size={14} />
+                                <span>طباعة</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onSelect('visual', 'pdf')}
+                                className="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                                <Download size={14} />
+                                <span>حفظ PDF مباشرة</span>
+                            </button>
                         </div>
-                    </button>
+                    </div>
 
-                    <button
-                        onClick={() => onSelect('agenda')}
-                        className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/5 hover:border-emerald-500/50 rounded-xl transition-all group"
-                    >
-                        <div className="bg-emerald-600/20 p-3 rounded-lg text-emerald-400 group-hover:text-emerald-300 transition-colors">
-                            <List size={24} />
+                    {/* Option 2: Agenda List */}
+                    <div className="p-4 bg-white/5 border border-white/10 rounded-xl space-y-3">
+                        <div className="flex items-center gap-3">
+                            <div className="bg-emerald-600/20 p-2.5 rounded-lg text-emerald-400 shrink-0">
+                                <List size={22} />
+                            </div>
+                            <div className="text-right flex-1">
+                                <span className="block font-bold text-white text-sm">قائمة تفصيلية (Agenda List)</span>
+                                <span className="text-xs text-gray-400">تقرير رسمي مفصل مرتب حسب الأيام (A4 Portrait).</span>
+                            </div>
                         </div>
-                        <div className="mr-4 text-right flex-1">
-                            <span className="block font-bold text-white group-hover:text-emerald-300 transition-colors">قائمة تفصيلية (Agenda List)</span>
-                            <span className="text-xs text-gray-400">تقرير رسمي مفصل مرتب حسب الأيام (A4 Portrait).</span>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                onClick={() => onSelect('agenda', 'print')}
+                                className="py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                                <Printer size={14} />
+                                <span>طباعة</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onSelect('agenda', 'pdf')}
+                                className="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                                <Download size={14} />
+                                <span>حفظ PDF مباشرة</span>
+                            </button>
                         </div>
-                    </button>
+                    </div>
                 </div>
 
                 <div className="p-4 bg-[#18181b] border-t border-white/5 flex justify-center">
                     <button
+                        type="button"
                         onClick={onClose}
                         className="text-gray-400 hover:text-white text-sm font-bold transition-colors"
                     >

@@ -16,7 +16,7 @@ import {
 import toast from 'react-hot-toast';
 import { useSettings } from '../../contexts/SettingsContext';
 import { logPointsChange } from '../../utils/pointsLedger';
-import { sortStudentsArabic, sortStudentsByMode, STUDENT_SORT_OPTIONS, cleanClassString, getOfficialReportHeaderHtml, getStandardPrintStyles, printHtmlDocument, getOfficialReportFooterHtml } from '../../utils/reportUtils';
+import { sortStudentsArabic, sortStudentsByMode, STUDENT_SORT_OPTIONS, cleanClassString, getOfficialReportHeaderHtml, getStandardPrintStyles, outputHtmlDocument, getOfficialReportFooterHtml } from '../../utils/reportUtils';
 import AdvancedPrintModal from '../ui/AdvancedPrintModal';
 
 const GROUP_COLOR_THEMES = [
@@ -1458,8 +1458,19 @@ export default function LinkSubmissionsDrawer({ isOpen, onClose, link, onLinkUpd
                 </html>
             `;
 
-            toast.dismiss(toastId);
-            await printHtmlDocument(htmlContent, pageTitle);
+            const outputMode = options.outputMode === 'pdf' ? 'pdf' : 'print';
+            if (outputMode === 'pdf') {
+                toast.loading('جاري حفظ كشف المسجلين كـ PDF...', { id: toastId });
+            } else {
+                toast.dismiss(toastId);
+            }
+            await outputHtmlDocument(htmlContent, pageTitle, {
+                mode: outputMode,
+                orientation
+            });
+            if (outputMode === 'pdf') {
+                toast.success('تم حفظ كشف المسجلين PDF بنجاح', { id: toastId });
+            }
         } catch (err) {
             console.error("Print submissions sheet error:", err);
             toast.error("فشل تجهيز الكشف للطباعة", { id: toastId });

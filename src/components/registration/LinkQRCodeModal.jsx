@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Copy, Download, Printer, Check, QrCode, ExternalLink } from 'lucide-react';
+import { X, Copy, Download, Printer, Check, QrCode, ExternalLink, FileDown } from 'lucide-react';
 import QRCode from 'qrcode';
 import toast from 'react-hot-toast';
 import { useSettings } from '../../contexts/SettingsContext';
+import { outputHtmlDocument } from '../../utils/reportUtils';
 
 export default function LinkQRCodeModal({ isOpen, onClose, link }) {
     const { schoolInfo } = useSettings();
@@ -52,19 +53,7 @@ export default function LinkQRCodeModal({ isOpen, onClose, link }) {
         toast.success("تم بدء تحميل رمز QR");
     };
 
-    const handlePrint = () => {
-        const iframe = document.createElement('iframe');
-        iframe.style.position = 'fixed';
-        iframe.style.right = '0';
-        iframe.style.bottom = '0';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = '0';
-        document.body.appendChild(iframe);
-
-        const doc = iframe.contentWindow.document;
-        doc.open();
-        doc.write(`
+    const buildInvitationCardHtml = () => `
             <!DOCTYPE html>
             <html dir="rtl" lang="ar">
             <head>
@@ -168,18 +157,22 @@ export default function LinkQRCodeModal({ isOpen, onClose, link }) {
                 </div>
             </body>
             </html>
-        `);
-        doc.close();
+        `;
 
-        setTimeout(() => {
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-            setTimeout(() => {
-                if (document.body.contains(iframe)) {
-                    document.body.removeChild(iframe);
-                }
-            }, 2000);
-        }, 600);
+    const handleCardOutput = async (mode = 'print') => {
+        if (!qrDataUrl) return;
+        const toastId = mode === 'pdf' ? toast.loading('جاري حفظ كرت الدعوة كملف PDF...') : null;
+        try {
+            await outputHtmlDocument(buildInvitationCardHtml(), `كرت_دعوة_${link.title}`, {
+                mode,
+                orientation: 'portrait',
+                fitSinglePage: true
+            });
+            if (toastId) toast.success('تم حفظ كرت الدعوة PDF بنجاح', { id: toastId });
+        } catch (err) {
+            console.error('QR card output error:', err);
+            if (toastId) toast.error('فشل حفظ كرت الدعوة PDF', { id: toastId });
+        }
     };
 
     return (
@@ -262,20 +255,32 @@ export default function LinkQRCodeModal({ isOpen, onClose, link }) {
                 </div>
 
                 {/* Actions Bar */}
-                <div className="p-4 border-t border-slate-800 bg-slate-800/40 grid grid-cols-2 gap-3">
+                <div className="p-4 border-t border-slate-800 bg-slate-800/40 flex flex-col gap-2">
+                    <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                            type="button"
+                            onClick={() => handleCardOutput('pdf')}
+                            className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition-colors"
+                        >
+                            <FileDown size={15} />
+                            حفظ الكرت PDF
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleCardOutput('print')}
+                            className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/20 transition-colors"
+                        >
+                            <Printer size={15} />
+                            طباعة كرت الدعوة
+                        </button>
+                    </div>
                     <button
+                        type="button"
                         onClick={handleDownload}
-                        className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                        className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
                     >
-                        <Download size={16} />
-                        تحميل الصورة
-                    </button>
-                    <button
-                        onClick={handlePrint}
-                        className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-colors"
-                    >
-                        <Printer size={16} />
-                        طباعة كرت الدعوة
+                        <Download size={14} />
+                        تحميل صورة الرمز (PNG)
                     </button>
                 </div>
             </div>

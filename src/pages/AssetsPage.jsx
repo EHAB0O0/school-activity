@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { collection, addDoc, getDocs, doc, deleteDoc, updateDoc, query, where, orderBy } from 'firebase/firestore';
-import { Plus, Trash2, Box, Tag, MapPin, Edit3, Save, Clock, FileText, X, AlertTriangle, Power, CheckCircle, PenTool, Loader2, Printer } from 'lucide-react';
+import { Plus, Trash2, Box, Tag, MapPin, Edit3, Save, Clock, FileText, X, AlertTriangle, Power, CheckCircle, PenTool, Loader2, Printer, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ConfirmModal from '../components/ui/ConfirmModal';
 import { useSettings } from '../contexts/SettingsContext';
-import { getOfficialReportHeaderHtml, getStandardPrintStyles, printHtmlDocument } from '../utils/reportUtils';
+import { getOfficialReportHeaderHtml, getStandardPrintStyles, outputHtmlDocument } from '../utils/reportUtils';
 
 export default function AssetsPage() {
     const { schoolInfo } = useSettings();
@@ -170,9 +170,10 @@ export default function AssetsPage() {
     };
 
     // --- PDF Generation Logic ---
-    const generateAssetPDF = async () => {
+    const generateAssetPDF = async (mode = 'print') => {
         if (!editingAsset) return;
-        const toastId = toast.loading("جاري تحضير التقرير...");
+        const outputMode = typeof mode === 'string' ? mode : 'print';
+        const toastId = toast.loading(outputMode === 'pdf' ? "جاري حفظ التقرير كملف PDF..." : "جاري تحضير التقرير...");
 
         try {
             const statusText = editingAsset.status === 'Available' ? 'متاح للاستخدام' : 'تحت الصيانة';
@@ -294,8 +295,15 @@ export default function AssetsPage() {
                 </html>
             `;
 
-            toast.dismiss(toastId);
-            await printHtmlDocument(htmlContent, `تقرير_أصل_${editingAsset.name}`);
+            await outputHtmlDocument(htmlContent, `تقرير_أصل_${editingAsset.name}`, {
+                mode: outputMode,
+                orientation: 'portrait'
+            });
+            if (outputMode === 'pdf') {
+                toast.success("تم حفظ تقرير الأصل PDF بنجاح", { id: toastId });
+            } else {
+                toast.dismiss(toastId);
+            }
         } catch (err) {
             console.error(err);
             toast.error("فشل إنشاء التقرير", { id: toastId });
@@ -414,9 +422,10 @@ export default function AssetsPage() {
         } catch { toast.error("فشل الحفظ"); }
     };
 
-    const generateVenuePDF = async () => {
+    const generateVenuePDF = async (mode = 'print') => {
         if (!viewingVenue) return;
-        const toastId = toast.loading("جاري تحضير التقرير...");
+        const outputMode = typeof mode === 'string' ? mode : 'print';
+        const toastId = toast.loading(outputMode === 'pdf' ? "جاري حفظ التقرير كملف PDF..." : "جاري تحضير التقرير...");
 
         try {
             const statusLabel = VENUE_STATUS_OPTIONS.find(o => o.val === (viewingVenue.status || 'Available'))?.label || 'متاح';
@@ -534,8 +543,15 @@ export default function AssetsPage() {
                 </html>
             `;
 
-            toast.dismiss(toastId);
-            await printHtmlDocument(htmlContent, `تقرير_مقر_${viewingVenue.name}`);
+            await outputHtmlDocument(htmlContent, `تقرير_مقر_${viewingVenue.name}`, {
+                mode: outputMode,
+                orientation: 'portrait'
+            });
+            if (outputMode === 'pdf') {
+                toast.success("تم حفظ تقرير المقر PDF بنجاح", { id: toastId });
+            } else {
+                toast.dismiss(toastId);
+            }
         } catch (err) {
             console.error(err);
             toast.error("فشل إنشاء التقرير", { id: toastId });
@@ -794,12 +810,22 @@ export default function AssetsPage() {
                                     </span>
                                 </div>
                             </div>
-                            <div className="flex items-center space-x-3 space-x-reverse">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <button
-                                    onClick={generateAssetPDF}
-                                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-bold flex items-center text-sm shadow-lg shadow-indigo-500/20 transition-all"
+                                    type="button"
+                                    onClick={() => generateAssetPDF('pdf')}
+                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl font-bold flex items-center text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition-all"
+                                    title="حفظ التقرير مباشرة كملف PDF"
                                 >
-                                    <Printer size={16} className="ml-2" />
+                                    <Download size={15} className="ml-1.5" />
+                                    حفظ PDF
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => generateAssetPDF('print')}
+                                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-xl font-bold flex items-center text-xs sm:text-sm shadow-lg shadow-indigo-500/20 transition-all"
+                                >
+                                    <Printer size={15} className="ml-1.5" />
                                     طباعة التقرير
                                 </button>
                                 <button onClick={() => setEditingAsset(null)} className="text-gray-400 hover:text-white bg-white/5 p-2 rounded-lg"><X size={20} /></button>
@@ -862,12 +888,22 @@ export default function AssetsPage() {
                                     </span>
                                 </div>
                             </div>
-                            <div className="flex items-center space-x-3 space-x-reverse">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <button
-                                    onClick={generateVenuePDF}
-                                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-bold flex items-center text-sm shadow-lg shadow-indigo-500/20 transition-all"
+                                    type="button"
+                                    onClick={() => generateVenuePDF('pdf')}
+                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl font-bold flex items-center text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition-all"
+                                    title="حفظ التقرير مباشرة كملف PDF"
                                 >
-                                    <Printer size={16} className="ml-2" />
+                                    <Download size={15} className="ml-1.5" />
+                                    حفظ PDF
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => generateVenuePDF('print')}
+                                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-xl font-bold flex items-center text-xs sm:text-sm shadow-lg shadow-indigo-500/20 transition-all"
+                                >
+                                    <Printer size={15} className="ml-1.5" />
                                     طباعة التقرير
                                 </button>
                                 <button onClick={() => setViewingVenue(null)} className="text-gray-400 hover:text-white bg-white/5 p-2 rounded-lg"><X size={20} /></button>

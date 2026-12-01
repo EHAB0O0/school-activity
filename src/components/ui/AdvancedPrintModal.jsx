@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { 
     Printer, 
+    Download,
     X, 
     Check, 
     Sliders, 
@@ -280,7 +281,7 @@ export default function AdvancedPrintModal({
         saveCurrentPreferences({ signatures: next });
     };
 
-    const handleExecutePrint = () => {
+    const handleExecutePrint = (outputMode = 'print') => {
         saveCurrentPreferences();
         onPrint({
             columns: selectedColumns,
@@ -296,7 +297,8 @@ export default function AdvancedPrintModal({
             customTitle: customTitle.trim(),
             footerNote: footerNote.trim(),
             sortBy,
-            extraToggles: extraToggleValues
+            extraToggles: extraToggleValues,
+            outputMode
         });
         onClose();
     };
@@ -790,7 +792,7 @@ export default function AdvancedPrintModal({
                         استعادة الإعدادات الأصلية
                     </button>
 
-                    <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                         <button
                             type="button"
                             onClick={onClose}
@@ -800,12 +802,22 @@ export default function AdvancedPrintModal({
                         </button>
                         <button
                             type="button"
-                            onClick={handleExecutePrint}
+                            onClick={() => handleExecutePrint('pdf')}
                             disabled={availableColumns.length > 0 && selectedColumns.length === 0}
-                            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition-all transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/25 flex items-center gap-2 transition-all transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="توليد وتحميل ملف PDF مباشرة على جهازك دون فتح نافذة الطباعة"
+                        >
+                            <Download size={16} />
+                            حفظ PDF مباشرة
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleExecutePrint('print')}
+                            disabled={availableColumns.length > 0 && selectedColumns.length === 0}
+                            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition-all transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Printer size={16} />
-                            طباعة التقرير / معاينة PDF
+                            طباعة التقرير
                         </button>
                     </div>
                 </div>

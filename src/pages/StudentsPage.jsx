@@ -13,7 +13,7 @@ import BulkPrintCertificatesModal from '../components/students/BulkPrintCertific
 import DuplicateResolverModal from '../components/students/DuplicateResolverModal';
 import { findDuplicateGroups, enrichDuplicateGroupsWithEvents, normalizeArabic } from '../utils/studentDuplicates';
 import { logPointsChange, clampPoints, sanitizeNegativePoints, fetchStudentPointsLogs } from '../utils/pointsLedger';
-import { sortStudentsArabic, cleanClassString, getOfficialReportHeaderHtml, getStandardPrintStyles, printHtmlDocument, getOfficialReportFooterHtml } from '../utils/reportUtils';
+import { sortStudentsArabic, cleanClassString, getOfficialReportHeaderHtml, getStandardPrintStyles, outputHtmlDocument, getOfficialReportFooterHtml } from '../utils/reportUtils';
 import AdvancedPrintModal from '../components/ui/AdvancedPrintModal';
 
 export default function StudentsPage() {
@@ -614,8 +614,19 @@ export default function StudentsPage() {
                 </html>
             `;
 
-            toast.dismiss(toastId);
-            await printHtmlDocument(htmlContent, `${pageTitle} - ${student.name}`);
+            const outputMode = options.outputMode === 'pdf' ? 'pdf' : 'print';
+            if (outputMode === 'pdf') {
+                toast.loading('جاري حفظ ملف الطالب كـ PDF...', { id: toastId });
+            } else {
+                toast.dismiss(toastId);
+            }
+            await outputHtmlDocument(htmlContent, `${pageTitle} - ${student.name}`, {
+                mode: outputMode,
+                orientation
+            });
+            if (outputMode === 'pdf') {
+                toast.success('تم حفظ ملف الطالب PDF بنجاح', { id: toastId });
+            }
         } catch (e) {
             console.error(e);
             toast.error("فشل تجهيز الملف للطباعة", { id: toastId });
@@ -1126,8 +1137,19 @@ export default function StudentsPage() {
                 </html>
             `;
 
-            toast.dismiss(toastId);
-            await printHtmlDocument(htmlContent, pageTitle);
+            const outputMode = options.outputMode === 'pdf' ? 'pdf' : 'print';
+            if (outputMode === 'pdf') {
+                toast.loading('جاري حفظ كشف الطلاب كـ PDF...', { id: toastId });
+            } else {
+                toast.dismiss(toastId);
+            }
+            await outputHtmlDocument(htmlContent, pageTitle, {
+                mode: outputMode,
+                orientation
+            });
+            if (outputMode === 'pdf') {
+                toast.success('تم حفظ كشف الطلاب PDF بنجاح', { id: toastId });
+            }
         } catch (err) {
             console.error("Print consolidated error:", err);
             toast.error("فشل تجهيز كشف الطلاب للطباعة", { id: toastId });
@@ -1377,8 +1399,19 @@ export default function StudentsPage() {
                 </html>
             `;
 
-            toast.dismiss(toastId);
-            await printHtmlDocument(htmlContent, pageTitle);
+            const outputMode = options.outputMode === 'pdf' ? 'pdf' : 'print';
+            if (outputMode === 'pdf') {
+                toast.loading('جاري حفظ السجلات التفصيلية كـ PDF...', { id: toastId });
+            } else {
+                toast.dismiss(toastId);
+            }
+            await outputHtmlDocument(htmlContent, pageTitle, {
+                mode: outputMode,
+                orientation
+            });
+            if (outputMode === 'pdf') {
+                toast.success('تم حفظ السجلات التفصيلية PDF بنجاح', { id: toastId });
+            }
         } catch (err) {
             console.error("Print detailed error:", err);
             toast.error("فشل تجهيز السجلات للطباعة", { id: toastId });

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { X, Printer, Award, Sparkles } from 'lucide-react';
+import { X, Printer, Download, Award, Sparkles } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useSettings } from '../../contexts/SettingsContext';
-import { sortStudentsArabic, cleanClassString } from '../../utils/reportUtils';
+import { sortStudentsArabic, cleanClassString, outputHtmlDocument } from '../../utils/reportUtils';
 
 export default function BulkPrintCertificatesModal({
     isOpen,
@@ -24,31 +25,24 @@ export default function BulkPrintCertificatesModal({
     const [principalName, setPrincipalName] = useState('');
     const [certificateDate, setCertificateDate] = useState(new Date().toLocaleDateString('ar-SA'));
     const [isPrinting, setIsPrinting] = useState(false);
+    const [activeAction, setActiveAction] = useState(null); // 'print' | 'pdf'
 
     if (!isOpen) return null;
 
-    function handlePrint() {
+    async function handleOutputCertificates(mode = 'print') {
         setIsPrinting(true);
+        setActiveAction(mode);
+        const toastId = mode === 'pdf'
+            ? toast.loading(`جاري إنشاء ملف PDF لعدد ${selectedStudents.length} شهادة...`)
+            : null;
 
-        const iframe = document.createElement('iframe');
-        iframe.style.position = 'fixed';
-        iframe.style.right = '0';
-        iframe.style.bottom = '0';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = 'none';
-        iframe.style.zIndex = '-9999';
-        document.body.appendChild(iframe);
+        try {
+            const sortedStudents = sortStudentsArabic(selectedStudents, 'name');
 
-        const doc = iframe.contentWindow.document;
-        doc.open();
+            const certificatesHtml = sortedStudents.map((student) => {
+                const classLabel = cleanClassString(student);
 
-        const sortedStudents = sortStudentsArabic(selectedStudents, 'name');
-
-        const certificatesHtml = sortedStudents.map((student) => {
-            const classLabel = cleanClassString(student);
-
-            return `
+                return `
             <div class="cert-page">
                 <div class="cert-outer-border">
                     <div class="cert-inner-border">
@@ -103,9 +97,9 @@ export default function BulkPrintCertificatesModal({
                 </div>
             </div>
         `;
-    }).join('');
+            }).join('');
 
-        doc.write(`
+            const fullHtml = `
             <!DOCTYPE html>
             <html dir="rtl" lang="ar">
             <head>
@@ -267,19 +261,29 @@ export default function BulkPrintCertificatesModal({
                 ${certificatesHtml}
             </body>
             </html>
-        `);
-        doc.close();
+        `;
 
-        setTimeout(() => {
+            await outputHtmlDocument(fullHtml, `شهادات_شكر_وتقدير_${selectedStudents.length}_طالب`, {
+                mode,
+                orientation: 'landscape',
+                fullBleed: true,
+                pageSelector: '.cert-page'
+            });
+
+            if (toastId) {
+                toast.success('تم حفظ ملف الشهادات PDF بنجاح', { id: toastId });
+            }
+        } catch (err) {
+            console.error('Certificates output error:', err);
+            if (toastId) {
+                toast.error('فشل حفظ الشهادات كملف PDF', { id: toastId });
+            } else {
+                toast.error('فشل طباعة الشهادات');
+            }
+        } finally {
             setIsPrinting(false);
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-            setTimeout(() => {
-                if (document.body.contains(iframe)) {
-                    document.body.removeChild(iframe);
-                }
-            }, 2000);
-        }, 1000);
+            setActiveAction(null);
+        }
     }
 
     return (
@@ -397,7 +401,7 @@ export default function BulkPrintCertificatesModal({
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 border-t border-white/10 flex items-center justify-between bg-white/[0.02]">
+                <div className="p-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 bg-white/[0.02]">
                     <button
                         type="button"
                         onClick={onClose}
@@ -407,19 +411,36 @@ export default function BulkPrintCertificatesModal({
                         إلغاء
                     </button>
 
-                    <button
-                        type="button"
-                        onClick={handlePrint}
-                        disabled={isPrinting || selectedStudents.length === 0}
-                        className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-white font-bold text-xs shadow-lg shadow-amber-600/30 transition-all disabled:opacity-50"
-                    >
-                        {isPrinting ? (
-                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                        ) : (
-                            <Printer size={16} />
-                        )}
-                        <span>معاينة وطباعة {selectedStudents.length} شهادات</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => handleOutputCertificates('pdf')}
+                            disabled={isPrinting || selectedStudents.length === 0}
+                            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/25 transition-all disabled:opacity-50"
+                            title="حفظ جميع الشهادات في ملف PDF مباشرة"
+                        >
+                            {isPrinting && activeAction === 'pdf' ? (
+                                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                            ) : (
+                                <Download size={16} />
+                            )}
+                            <span>حفظ PDF مباشرة</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => handleOutputCertificates('print')}
+                            disabled={isPrinting || selectedStudents.length === 0}
+                            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-white font-bold text-xs shadow-lg shadow-amber-600/30 transition-all disabled:opacity-50"
+                        >
+                            {isPrinting && activeAction === 'print' ? (
+                                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                            ) : (
+                                <Printer size={16} />
+                            )}
+                            <span>طباعة {selectedStudents.length} شهادات</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

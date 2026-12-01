@@ -10,6 +10,7 @@ import ConfirmModal from './ui/ConfirmModal';
 import DeleteEventModal from './ui/DeleteEventModal';
 import PrintOptionsModal from './ui/PrintOptionsModal';
 import { logPointsChange } from '../utils/pointsLedger';
+import { outputHtmlDocument } from '../utils/reportUtils';
 
 
 // --- Internal Component: MultiSelect moved to ui/MultiSelect.jsx ---
@@ -532,25 +533,13 @@ export default function Scheduler() {
     }
 
     // --- Printing Logic ---
-    const handlePrintSelect = async (type) => {
+    const handlePrintSelect = async (type, mode = 'pdf') => {
         setIsPrintModalOpen(false);
-        const toastId = toast.loading('جاري تحضير الملف...');
+        const outputMode = mode === 'print' ? 'print' : 'pdf';
+        const toastId = toast.loading(outputMode === 'pdf' ? 'جاري إنشاء وحفظ ملف PDF...' : 'جاري تحضير الجدول للطباعة...');
 
         try {
             if (type === 'visual') {
-                // Isolated Iframe Visual Grid Renderer (Zero risk of Tailwind v4 oklab crashes)
-                const iframe = document.createElement('iframe');
-                iframe.style.position = 'fixed';
-                iframe.style.top = '-9999px';
-                iframe.style.left = '0';
-                iframe.style.width = '1200px';
-                iframe.style.height = '850px';
-                iframe.style.border = 'none';
-                document.body.appendChild(iframe);
-
-                const doc = iframe.contentWindow.document;
-                doc.open();
-
                 // 1. Prepare Days (Sunday to Thursday by default, or all non-weekend school days)
                 const start = startOfWeek(currentDate, { weekStartsOn: 0 });
                 const schoolDays = [0, 1, 2, 3, 4, 5, 6].map(offset => addDays(start, offset)).filter(d => {
@@ -666,15 +655,17 @@ export default function Scheduler() {
                     `;
                 }).join('');
 
-                // 5. Write pure HTML into iframe
-                doc.write(`
+                // 5. Build clean self-contained HTML
+                const visualHtml = `
                     <!DOCTYPE html>
                     <html dir="rtl" lang="ar">
                     <head>
                         <meta charset="utf-8" />
+                        <title>الجدول الأسبوعي للأنشطة المدرسية</title>
                         <style>
                             @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
-                            * { box-sizing: border-box; }
+                            @page { size: A4 landscape; margin: 10mm; }
+                            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
                             body {
                                 margin: 0;
                                 padding: 25px;
@@ -748,42 +739,19 @@ export default function Scheduler() {
                         </div>
                     </body>
                     </html>
-                `);
-                doc.close();
+                `;
 
-                const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
-                    import('html2canvas'),
-                    import('jspdf')
-                ]);
-
-                const canvas = await html2canvas(doc.body, {
-                    useCORS: true,
+                if (outputMode === 'print') toast.dismiss(toastId);
+                await outputHtmlDocument(visualHtml, `الجدول_الأسبوعي_${format(new Date(), 'yyyy-MM-dd')}`, {
+                    mode: outputMode,
+                    orientation: 'landscape',
+                    viewportWidth: 1200,
                     backgroundColor: '#0b0f19',
-                    scale: 2,
-                    logging: false
+                    fitSinglePage: true
                 });
-
-                document.body.removeChild(iframe);
-
-                const imgData = canvas.toDataURL('image/jpeg', 0.95);
-                const pdf = new jsPDF('l', 'pt', 'a4');
-                const pdfWidth = 841.89;
-                const pdfHeight = 595.28;
-                const margin = 20;
-
-                const maxAvailableWidth = pdfWidth - (margin * 2);
-                const maxAvailableHeight = pdfHeight - (margin * 2);
-
-                const fitRatio = Math.min(maxAvailableWidth / canvas.width, maxAvailableHeight / canvas.height);
-                const finalWidth = canvas.width * fitRatio;
-                const finalHeight = canvas.height * fitRatio;
-
-                const posX = (pdfWidth - finalWidth) / 2;
-                const posY = (pdfHeight - finalHeight) / 2;
-
-                pdf.addImage(imgData, 'JPEG', posX, posY, finalWidth, finalHeight);
-                pdf.save(`Scheduler_Visual_Grid_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
-                toast.success("تم تحميل صورة الجدول الأسبوعي بنجاح", { id: toastId });
+                if (outputMode === 'pdf') {
+                    toast.success("تم حفظ صورة الجدول الأسبوعي PDF بنجاح", { id: toastId });
+                }
                 return;
 
             } else if (type === 'agenda') {
@@ -809,15 +777,6 @@ export default function Scheduler() {
                         .sort((a, b) => (a.startTime && b.startTime && a.startTime.seconds - b.startTime.seconds));
                     return { date: day, events: dayEvents };
                 });
-
-                // Generate HTML for Iframe
-                const iframe = document.createElement('iframe');
-                iframe.style.position = 'fixed';
-                iframe.style.top = '-9999px';
-                iframe.style.width = '800px';
-                document.body.appendChild(iframe);
-                const doc = iframe.contentWindow.document;
-                doc.open();
 
                 const rowsHtml = eventsByDay.map(dayGroup => {
                     if (dayGroup.events.length === 0) return '';
@@ -864,16 +823,21 @@ export default function Scheduler() {
                     `;
                 }).join('');
 
-                doc.write(`
+                const agendaHtml = `
                     <!DOCTYPE html>
                     <html dir="rtl" lang="ar">
                     <head>
+                        <meta charset="utf-8" />
+                        <title>${title}</title>
                         <style>
-                            body { font-family: 'Arial', sans-serif; padding: 40px; color: #333; background: #fff; }
+                            @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+                            @page { size: A4 portrait; margin: 12mm; }
+                            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                            body { font-family: 'Cairo', Arial, sans-serif; padding: 30px; color: #333; background: #fff; margin: 0; }
                             h1 { text-align: center; color: #4f46e5; margin-bottom: 5px; }
-                            .subtitle { text-align: center; color: #666; font-size: 14px; margin-bottom: 40px; }
+                            .subtitle { text-align: center; color: #666; font-size: 14px; margin-bottom: 30px; }
                             
-                            .day-group { margin-bottom: 25px; page-break-inside: avoid; }
+                            .day-group { margin-bottom: 22px; page-break-inside: avoid; }
                             .day-header { 
                                 background-color: #f3f4f6; 
                                 color: #111827; 
@@ -926,50 +890,21 @@ export default function Scheduler() {
                         ${rowsHtml || '<p style="text-align:center;">لا توجد أنشطة لهذا الأسبوع</p>'}
                     </body>
                     </html>
-                `);
-                doc.close();
+                `;
 
-                await new Promise(r => setTimeout(r, 800)); // Increased wait slightly for fonts
-
-                const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
-                    import('html2canvas'),
-                    import('jspdf')
-                ]);
-
-                const canvas = await html2canvas(doc.body, { scale: 2 });
-                document.body.removeChild(iframe);
-
-                const pdf = new jsPDF('p', 'pt', 'a4');
-                const pdfWidth = 595.28;
-                const pdfHeight = 841.89;
-
-                // Smart Slicing
-                const imgWidth = pdfWidth;
-                const imgHeight = (canvas.height * imgWidth) / canvas.width;
-
-                let heightLeft = imgHeight;
-                let position = 0;
-
-                // FIXED: Define imgData in scope
-                const imgData = canvas.toDataURL('image/jpeg', 0.85);
-
-                pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
-                heightLeft -= pdfHeight;
-
-                while (heightLeft > 0) {
-                    position -= pdfHeight;
-                    pdf.addPage();
-                    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
-                    heightLeft -= pdfHeight;
-                }
-
-                pdf.save(`Agenda_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
+                if (outputMode === 'print') toast.dismiss(toastId);
+                await outputHtmlDocument(agendaHtml, `جدول_الأنشطة_${format(new Date(), 'yyyy-MM-dd')}`, {
+                    mode: outputMode,
+                    orientation: 'portrait'
+                });
             }
 
-            toast.success("تم تصدير الملف بنجاح", { id: toastId });
+            if (outputMode === 'pdf') {
+                toast.success("تم حفظ ملف الجدول PDF بنجاح", { id: toastId });
+            }
         } catch (error) {
             console.error("Print Error:", error);
-            toast.error("فشل في الطباعة", { id: toastId });
+            toast.error("فشل في الطباعة أو التصدير", { id: toastId });
         }
     };
 

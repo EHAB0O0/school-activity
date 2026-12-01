@@ -23,7 +23,7 @@ import {
     getOfficialReportHeaderHtml,
     getOfficialReportFooterHtml,
     getStandardPrintStyles,
-    printHtmlDocument
+    outputHtmlDocument
 } from '../utils/reportUtils';
 import AdvancedPrintModal from '../components/ui/AdvancedPrintModal';
 
@@ -1473,9 +1473,21 @@ export default function ReportsPage() {
                 </html>
             `;
 
-            toast.dismiss(toastId);
-            await printHtmlDocument(fullHtml, pageTitle);
-            toast.success("تم فتح نافذة الطباعة / حفظ PDF بنجاح");
+            const outputMode = options.outputMode === 'pdf' ? 'pdf' : 'print';
+            if (outputMode === 'pdf') {
+                toast.loading('جاري إنشاء وتحميل ملف PDF...', { id: toastId });
+            } else {
+                toast.dismiss(toastId);
+            }
+            await outputHtmlDocument(fullHtml, pageTitle, {
+                mode: outputMode,
+                orientation
+            });
+            if (outputMode === 'pdf') {
+                toast.success("تم حفظ ملف التقرير PDF بنجاح", { id: toastId });
+            } else {
+                toast.success("تم فتح نافذة الطباعة بنجاح");
+            }
         } catch (error) {
             console.error("Print generation error:", error);
             toast.error("فشل في إنشاء التقرير", { id: toastId });
@@ -1889,9 +1901,21 @@ export default function ReportsPage() {
                 </html>
             `;
 
-            toast.dismiss(toastId);
-            await printHtmlDocument(fullHtml, `تقرير_${event.title}`);
-            toast.success("تم فتح نافذة الطباعة بنجاح");
+            const outputMode = options.outputMode === 'pdf' ? 'pdf' : 'print';
+            if (outputMode === 'pdf') {
+                toast.loading('جاري إنشاء وتحميل ملف PDF...', { id: toastId });
+            } else {
+                toast.dismiss(toastId);
+            }
+            await outputHtmlDocument(fullHtml, `تقرير_${event.title}`, {
+                mode: outputMode,
+                orientation
+            });
+            if (outputMode === 'pdf') {
+                toast.success("تم حفظ تقرير النشاط PDF بنجاح", { id: toastId });
+            } else {
+                toast.success("تم فتح نافذة الطباعة بنجاح");
+            }
         } catch (error) {
             console.error("Print generation error:", error);
             toast.error("فشل في إنشاء التقرير", { id: toastId });
