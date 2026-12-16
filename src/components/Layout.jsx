@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Outlet, useLocation, Link, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, Calendar, LogOut, Menu, Box, FileText, Lock, Mail, Settings, Link2 } from 'lucide-react';
+import { LayoutDashboard, Users, Calendar, LogOut, Menu, Box, FileText, Lock, Mail, Settings, Link2, LayoutTemplate } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth, db } from '../firebase';
@@ -114,6 +114,7 @@ export default function Layout() {
         { path: '/students', label: 'الطلاب والنقاط', icon: Users },
         { path: '/assets', label: 'الموارد والقاعات', icon: Box },
         { path: '/reports', label: 'التقارير', icon: FileText },
+        { path: '/design-studio', label: 'استوديو القوالب', icon: LayoutTemplate },
         { path: '/settings', label: 'الإعدادات', icon: Settings },
     ];
 

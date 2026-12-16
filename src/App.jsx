@@ -11,6 +11,7 @@ import ReportsPage from './pages/ReportsPage';
 import PublicView from './pages/PublicView';
 import RegistrationLinksPage from './pages/RegistrationLinksPage';
 import PublicRegistrationPage from './pages/PublicRegistrationPage';
+import DesignStudioPage from './pages/DesignStudioPage';
 
 import NotificationManager from './components/NotificationManager';
 import LoadingScreen from './components/ui/LoadingScreen';
@@ -43,6 +44,7 @@ function App() {
           <Route path="students" element={<StudentsPage />} />
           <Route path="assets" element={<AssetsPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="design-studio" element={<DesignStudioPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Routes>
