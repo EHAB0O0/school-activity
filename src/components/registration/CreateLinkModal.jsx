@@ -289,7 +289,12 @@ export default function CreateLinkModal({ isOpen, onClose, linkToEdit = null, on
                     : prev.specializations;
 
                 // Check if the event's type has participantFields in eventTypes
-                const evType = (eventTypes || []).find(t => String(t.id) === String(ev.typeId) || t.name === ev.typeName || t.name === ev.type);
+                const evType = (eventTypes || []).find(t =>
+                    String(t.id) === String(ev.typeId) ||
+                    (ev.typeId && t.name === String(ev.typeId).trim()) ||
+                    (ev.typeName && t.name === String(ev.typeName).trim()) ||
+                    (ev.type && t.name === String(ev.type).trim())
+                );
                 let newCustomFields = prev.customFields;
 
                 // If event type has participant fields and currently no custom fields (or user wants them)
@@ -337,7 +342,12 @@ export default function CreateLinkModal({ isOpen, onClose, linkToEdit = null, on
     const handleImportEventParticipantFields = () => {
         if (!formData.eventId) return;
         const ev = eventsList.find(e => e.id === formData.eventId);
-        const evType = (eventTypes || []).find(t => String(t.id) === String(ev?.typeId) || t.name === ev?.typeName || t.name === ev?.type);
+        const evType = (eventTypes || []).find(t =>
+            String(t.id) === String(ev?.typeId) ||
+            (ev?.typeId && t.name === String(ev.typeId).trim()) ||
+            (ev?.typeName && t.name === String(ev.typeName).trim()) ||
+            (ev?.type && t.name === String(ev.type).trim())
+        );
         if (!evType?.participantFields || evType.participantFields.length === 0) {
             toast("لا توجد حقول مشارك معرفة في إعدادات هذا النوع من الأنشطة");
             return;

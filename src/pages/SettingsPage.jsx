@@ -312,13 +312,20 @@ export default function SettingsPage() {
 
     // --- Handlers: Schemas ---
     const handleSelectType = (type) => {
-        setSelectedTypeId(type.id);
-        setEditingType(type);
+        const resolvedId = type.id !== undefined && type.id !== null && type.id !== '' ? type.id : type.name;
+        setSelectedTypeId(resolvedId);
+        setEditingType({
+            ...type,
+            id: type.id !== undefined && type.id !== null && type.id !== '' ? type.id : `type_${Date.now()}`,
+            fields: (type.fields || []).map(f => ({ ...f })),
+            participantFields: (type.participantFields || []).map(f => ({ ...f }))
+        });
     };
 
     const handleCreateType = () => {
-        const newT = { id: Date.now(), name: 'نشاط جديد', fields: [] };
-        setSelectedTypeId(newT.id);
+        const newId = `type_${Date.now()}`;
+        const newT = { id: newId, name: 'نشاط جديد', fields: [], participantFields: [] };
+        setSelectedTypeId(newId);
         setEditingType(newT);
     };
 
@@ -338,20 +345,33 @@ export default function SettingsPage() {
     const handleAddParticipantField = () => {
         setEditingType({
             ...editingType,
-            participantFields: [...(editingType.participantFields || []), { label: 'فقرته في الإذاعة', type: 'text' }]
+            participantFields: [...(editingType.participantFields || []), { label: 'دور الطالب / مساهمته', type: 'text' }]
         });
     };
 
     const handleParticipantFieldChange = (index, key, value) => {
         const newFields = [...(editingType.participantFields || [])];
-        newFields[index][key] = value;
+        newFields[index] = { ...newFields[index], [key]: value };
         setEditingType({ ...editingType, participantFields: newFields });
     };
 
     const handleSaveSchema = async () => {
+        const trimmedName = (editingType.name || '').trim();
+        if (!trimmedName) {
+            toast.error("يرجى إدخال اسم فئة النشاط أولاً");
+            return;
+        }
+
+        // Guarantee a stable non-empty ID so EventModal can always resolve activeType
+        const stableId = (editingType.id !== undefined && editingType.id !== null && String(editingType.id).trim() !== '')
+            ? editingType.id
+            : `type_${Date.now()}`;
+
         // Sanitize fields: Convert options string to array if needed
         const sanitizedType = {
             ...editingType,
+            id: stableId,
+            name: trimmedName,
             fields: (editingType.fields || []).map(f => {
                 if (f.type === 'select' && typeof f.options === 'string') {
                     return {
@@ -372,9 +392,19 @@ export default function SettingsPage() {
             })
         };
 
-        // Find index in localTypes
-        let newLocalTypes = [...localTypes];
-        const existingIndex = newLocalTypes.findIndex(t => t.id === sanitizedType.id);
+        // Also ensure any legacy types in localTypes without an id get one assigned
+        let newLocalTypes = localTypes.map((t, idx) => (
+            (t.id === undefined || t.id === null || String(t.id).trim() === '')
+                ? { ...t, id: `legacy_${idx}_${t.name || Date.now()}` }
+                : t
+        ));
+
+        // Match by id, or by selectedTypeId, or by existing name if it previously lacked an id
+        const existingIndex = newLocalTypes.findIndex(t =>
+            String(t.id) === String(sanitizedType.id) ||
+            (selectedTypeId && String(t.id) === String(selectedTypeId)) ||
+            (selectedTypeId && t.name === selectedTypeId)
+        );
 
         if (existingIndex >= 0) {
             newLocalTypes[existingIndex] = sanitizedType;
@@ -383,7 +413,7 @@ export default function SettingsPage() {
         }
 
         setLocalTypes(newLocalTypes);
-        // Update editingType to match sanitized version so UI reflects the array (optional, but good for consistency)
+        setSelectedTypeId(sanitizedType.id);
         setEditingType(sanitizedType);
 
         try {
@@ -1120,16 +1150,27 @@ export default function SettingsPage() {
                             <button onClick={handleCreateType} className="bg-purple-600 p-2 rounded-lg text-white hover:bg-purple-500"><Plus size={16} /></button>
                         </div>
                         <div className="space-y-2">
-                            {localTypes.map(t => (
-                                <div
-                                    key={t.id}
-                                    onClick={() => handleSelectType(t)}
-                                    className={`p-3 rounded-xl cursor-pointer transition-all border ${selectedTypeId === t.id ? 'bg-purple-600/30 border-purple-500 text-white' : 'bg-black/20 border-white/5 text-gray-400 hover:bg-white/10'
-                                        }`}
-                                >
-                                    {t.name}
-                                </div>
-                            ))}
+                            {localTypes.map((t, idx) => {
+                                const itemKey = t.id !== undefined && t.id !== null && t.id !== '' ? t.id : (t.name || idx);
+                                const isSel = String(selectedTypeId) === String(itemKey);
+                                return (
+                                    <div
+                                        key={itemKey}
+                                        onClick={() => handleSelectType(t)}
+                                        className={`p-3 rounded-xl cursor-pointer transition-all border ${isSel ? 'bg-purple-600/30 border-purple-500 text-white' : 'bg-black/20 border-white/5 text-gray-400 hover:bg-white/10'
+                                            }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span>{t.name}</span>
+                                            {t.participantFields?.length > 0 && (
+                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                                    {t.participantFields.length} حقل طالب
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
                     </div>
 

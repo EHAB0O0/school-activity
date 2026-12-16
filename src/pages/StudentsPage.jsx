@@ -2240,6 +2240,7 @@ export default function StudentsPage() {
                 isOpen={isCertificatesModalOpen}
                 onClose={() => setIsCertificatesModalOpen(false)}
                 selectedStudents={selectedStudentsList}
+                allEvents={allEvents}
             />
 
             {/* Smart Duplicate Resolver Modal */}

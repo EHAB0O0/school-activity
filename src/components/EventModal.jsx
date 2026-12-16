@@ -273,7 +273,28 @@ export default function EventModal({ isOpen, onClose, initialData, onSave, onDel
         toast.success("تم نسخ بيانات النشاط بنجاح");
     };
 
-    const activeType = eventTypes?.find(t => String(t?.id) === String(formData?.typeId));
+    const getEventTypeKey = (t) => (
+        t?.id !== undefined && t?.id !== null && String(t.id).trim() !== ''
+            ? String(t.id)
+            : (t?.name || '')
+    );
+
+    const activeType = useMemo(() => {
+        if (!eventTypes?.length) return undefined;
+        const target = formData?.typeId !== undefined && formData?.typeId !== null ? String(formData.typeId).trim() : '';
+        if (target) {
+            const byId = eventTypes.find(t => t?.id !== undefined && t?.id !== null && String(t.id).trim() === target);
+            if (byId) return byId;
+            const byNameFromId = eventTypes.find(t => t?.name && t.name.trim() === target);
+            if (byNameFromId) return byNameFromId;
+        }
+        if (formData?.typeName) {
+            const targetName = String(formData.typeName).trim();
+            const byName = eventTypes.find(t => t?.name && t.name.trim() === targetName);
+            if (byName) return byName;
+        }
+        return undefined;
+    }, [eventTypes, formData?.typeId, formData?.typeName]);
 
     const filteredStudents = useMemo(() => {
         let list = studentsList;
@@ -679,11 +700,15 @@ export default function EventModal({ isOpen, onClose, initialData, onSave, onDel
                             <div>
                                 <label className="block text-sm text-gray-400 mb-1">نوع النشاط</label>
                                 <select disabled={isReadOnly} className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-indigo-500 outline-none disabled:opacity-50"
-                                    value={formData.typeId} onChange={e => handleChange('typeId', e.target.value)}>
+                                    value={activeType ? getEventTypeKey(activeType) : (formData.typeId || '')}
+                                    onChange={e => handleChange('typeId', e.target.value)}>
                                     <option value="">اختر النوع...</option>
-                                    {eventTypes?.map((t, idx) => (
-                                        <option key={t.id || t.name || idx} value={t.id}>{t.name}</option>
-                                    ))}
+                                    {eventTypes?.map((t, idx) => {
+                                        const val = getEventTypeKey(t);
+                                        return (
+                                            <option key={val || idx} value={val}>{t.name}</option>
+                                        );
+                                    })}
                                 </select>
                             </div>
 
@@ -1008,6 +1033,18 @@ export default function EventModal({ isOpen, onClose, initialData, onSave, onDel
                                 onChange={(vals) => handleChange('studentIds', vals)}
                                 icon={Users}
                             />
+
+                            {/* Hint when Event Type has participantFields but no students selected yet */}
+                            {activeType?.participantFields && activeType.participantFields.length > 0 && formData.studentIds.length === 0 && (
+                                <div className="mt-3 bg-emerald-950/20 border border-dashed border-emerald-500/35 rounded-xl p-3 flex items-center justify-between gap-3 text-xs text-emerald-300/90 animate-fade-in">
+                                    <div className="flex items-center gap-2">
+                                        <Users size={15} className="text-emerald-400 shrink-0" />
+                                        <span>
+                                            النشاط <strong>({activeType.name})</strong> يحتوي على حقول مخصصة لكل طالب ({activeType.participantFields.map(f => f.label).join('، ')}) — ستظهر نافذة تعبئتها فور اختيار الطلاب المشاركين أعلاه.
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Participant-Specific Custom Fields (e.g. فقرته في الإذاعة، دوره) */}
                             {activeType?.participantFields && activeType.participantFields.length > 0 && formData.studentIds.length > 0 && (

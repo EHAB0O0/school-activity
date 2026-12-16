@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useMemo } from "react";
 import { db } from "../firebase";
 import { doc, onSnapshot, updateDoc, getDoc, collection, addDoc, setDoc } from "firebase/firestore";
 
@@ -112,6 +112,14 @@ export function SettingsProvider({ children }) {
         });
     }
 
+    const normalizedEventTypes = useMemo(() => {
+        return (settings?.eventTypes || []).map((t, idx) => (
+            t && (t.id === undefined || t.id === null || String(t.id).trim() === '')
+                ? { ...t, id: t.name || `type_fallback_${idx}` }
+                : t
+        ));
+    }, [settings?.eventTypes]);
+
     const value = {
         settings,
         activeProfile,
@@ -123,9 +131,9 @@ export function SettingsProvider({ children }) {
         updateGrades,
         updateHolidaysAndWeekends,
         updateNotificationSettings,
-        // Convenience Getters
+        // Convenience Getters (ensure every eventType has a stable non-empty id)
         grades: settings?.grades || [],
-        eventTypes: settings?.eventTypes || [],
+        eventTypes: normalizedEventTypes,
         schoolInfo: settings?.schoolInfo || {},
         weekends: settings?.weekends || [],
         holidays: settings?.holidays || []
